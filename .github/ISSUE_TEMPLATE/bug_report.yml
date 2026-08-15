@@ -1,0 +1,42 @@
+name: Bug report
+description: Something on Booking.com doesn't work as expected
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Script version
+      description: Shown in the control bar (`vX.Y.Z`), or run `__roomSizeFilter` in the DevTools console.
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Where
+      options:
+        - Hotel page (booking.com/hotel/...)
+        - Search results (booking.com/searchresults...)
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: manager
+    attributes:
+      label: Userscript manager and browser
+      placeholder: "Tampermonkey 5.x on Chrome 131"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, what you got. A Booking.com URL that reproduces it helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: Any errors in the DevTools console (F12), including the `[room-size-filter]` startup line.
+      render: text

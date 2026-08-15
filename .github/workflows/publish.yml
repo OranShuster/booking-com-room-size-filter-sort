@@ -1,0 +1,109 @@
+name: Publish
+
+# Greasy Fork pulls the script itself: the repo webhook (see README) tells it that
+# a push touched the synced file, and it then reads the file at that commit.
+# It only accepts the update if @version increased — so this workflow's real job is
+# to guarantee every push that changes the script also changes its version.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'booking-room-size-filter-sort.user.js'
+      - 'scripts/userscript.mjs'
+      - '.github/workflows/publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate script
+        run: |
+          node --check booking-room-size-filter-sort.user.js
+          node scripts/userscript.mjs check
+
+      - name: Read previous version
+        id: prev
+        run: |
+          prev=""
+          if git rev-parse --quiet --verify HEAD~1 >/dev/null; then
+            prev=$(git show HEAD~1:booking-room-size-filter-sort.user.js 2>/dev/null \
+              | sed -n 's|^// @version[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$|\1|p' | head -1)
+          fi
+          echo "version=$prev" >> "$GITHUB_OUTPUT"
+          echo "Previous version: ${prev:-<none>}"
+
+      - name: Bump version if unchanged
+        id: bump
+        run: |
+          version=$(node scripts/userscript.mjs bump "${{ steps.prev.outputs.version }}")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # This push is what Greasy Fork's webhook reacts to when the author didn't
+      # bump the version themselves. Pushes made with GITHUB_TOKEN don't re-trigger
+      # workflows, so there's no loop — but they do fire repository webhooks.
+      - name: Commit bump
+        run: |
+          if git diff --quiet; then
+            echo "No version bump needed."
+            exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add booking-room-size-filter-sort.user.js
+          git commit -m "chore: release v${{ steps.bump.outputs.version }}"
+          git push origin HEAD:main
+
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.bump.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes "Install: https://greasyfork.org/scripts/${{ vars.GREASYFORK_SCRIPT_ID }}
+
+          Changes in this release: https://github.com/${{ github.repository }}/commits/$TAG" \
+            booking-room-size-filter-sort.user.js
+
+      # Soft check: confirms Greasy Fork actually picked the push up. Set the
+      # repository variable GREASYFORK_SCRIPT_ID (Settings > Secrets and variables >
+      # Actions > Variables) to the numeric id in your script's greasyfork.org URL.
+      - name: Verify Greasy Fork picked it up
+        if: ${{ vars.GREASYFORK_SCRIPT_ID != '' }}
+        continue-on-error: true
+        env:
+          WANT: ${{ steps.bump.outputs.version }}
+          ID: ${{ vars.GREASYFORK_SCRIPT_ID }}
+        run: |
+          for i in $(seq 1 10); do
+            sleep 20
+            got=$(curl -fsSL "https://greasyfork.org/scripts/$ID.json" | node -e \
+              'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))')
+            echo "attempt $i: greasyfork=$got wanted=$WANT"
+            if [ "$got" = "$WANT" ]; then
+              echo "::notice::Greasy Fork is serving v$WANT"
+              exit 0
+            fi
+          done
+          echo "::warning::Greasy Fork is not serving v$WANT yet — check the webhook deliveries in repo Settings > Webhooks."
