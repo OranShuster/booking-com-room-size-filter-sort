@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Booking.com – Room Size Filter & Sort (m²)
 // @namespace    https://github.com/OranShuster/booking-com-room-size-filter-sort
-// @version      2.2.0
+// @version      2.2.1
 // @description  Booking has no native room-size filter. On a hotel page: size badges + a "minimum m²" filter + size sorting. On search results: each hotel card is annotated with its room-size range (fetched in the background) and can be filtered by minimum size.
 // @author       Oran Shuster
 // @license      MIT
@@ -22,7 +22,7 @@
   'use strict';
 
   // Kept in sync with the @version metadata by scripts/userscript.mjs (CI bumps both).
-  const VERSION = '2.2.0';
+  const VERSION = '2.2.1';
   const REPO = 'https://github.com/OranShuster/booking-com-room-size-filter-sort';
 
   /* ============================================================
